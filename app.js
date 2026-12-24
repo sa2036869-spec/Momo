@@ -7,6 +7,14 @@
   const status = document.getElementById("status");
   const count = document.getElementById("charCount");
   let myName = "";
+  let historyLoaded = false;
+  let pendingMessages = [];
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    })[char]);
+  }
 
   function setConnected(connected) {
     input.disabled = !connected;
@@ -39,15 +47,36 @@
     myName = data.nickname;
     document.getElementById("nickname").textContent = myName;
     messagesEl.replaceChildren();
-    if (!data.history.length) {
+    historyLoaded = false;
+    pendingMessages = [];
+    const empty = document.createElement("div");
+    empty.id = "emptyState";
+    empty.className = "empty-state";
+    empty.innerHTML = '<div class="empty-symbol">✧</div><strong>أهلاً بك ' + escapeHtml(myName) + '</strong><span>يتم تحميل سجل المحادثة في الخلفية...</span>';
+    messagesEl.appendChild(empty);
+  });
+
+  socket.on("history", data => {
+    messagesEl.replaceChildren();
+    const history = Array.isArray(data.history) ? data.history : [];
+    if (!history.length && !pendingMessages.length) {
       const empty = document.createElement("div");
       empty.id = "emptyState";
       empty.className = "empty-state";
       empty.innerHTML = '<div class="empty-symbol">✧</div><strong>ابدأ المحادثة</strong><span>كن أول من يرسل رسالة في الغرفة.</span>';
       messagesEl.appendChild(empty);
-    } else data.history.forEach(addMessage);
+    } else {
+      history.forEach(addMessage);
+    }
+    historyLoaded = true;
+    pendingMessages.forEach(addMessage);
+    pendingMessages = [];
   });
-  socket.on("new-message", addMessage);
+
+  socket.on("new-message", message => {
+    if (!historyLoaded) pendingMessages.push(message);
+    else addMessage(message);
+  });
   socket.on("online", data => document.getElementById("onlineCount").textContent = data.count);
   socket.on("notice", data => { status.textContent = data.text; });
   form.addEventListener("submit", event => {
